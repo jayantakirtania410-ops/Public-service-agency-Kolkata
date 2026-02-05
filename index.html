@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Public Service</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#020617">
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui;background:#0b1220;color:#e5e7eb}
+
+/* HEADER */
+header{
+  background:linear-gradient(135deg,#020617,#020617);
+  padding:18px;
+  text-align:center;
+}
+.logo{
+  font-size:26px;font-weight:900;
+  color:#e0f2fe;
+  text-shadow:0 3px 0 #0369a1,0 8px 24px rgba(0,0,0,.6)
+}
+.logo span{color:#38bdf8}
+
+/* INSTALL */
+#installBox{
+  position:fixed;top:14px;right:14px;
+  padding:10px 16px;border-radius:30px;
+  font-weight:700;z-index:9999;
+  background:linear-gradient(135deg,#2563eb,#1e40af)
+}
+
+/* WHATSAPP */
+#whatsapp{
+  position:fixed;bottom:80px;right:16px;
+  background:#16a34a;color:#fff;
+  padding:12px 14px;border-radius:50%;
+  font-size:22px;z-index:9999
+}
+
+/* CATEGORY */
+.categories{display:flex;gap:10px;padding:12px;overflow-x:auto}
+.cat{
+  padding:8px 16px;border-radius:20px;
+  background:#1e293b;white-space:nowrap
+}
+.cat.active{background:#2563eb}
+
+/* GRID */
+.container{padding:14px}
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(170px,1fr));
+  gap:14px
+}
+.card{
+  background:#020617;border-radius:16px;
+  box-shadow:0 12px 30px rgba(0,0,0,.6);
+  overflow:hidden
+}
+.card img{width:100%;height:140px;object-fit:cover}
+.info{padding:10px}
+.price{font-weight:800}
+.btn{
+  margin-top:8px;
+  padding:8px;border-radius:10px;
+  background:#2563eb;text-align:center;
+  font-weight:700
+}
+
+/* ADMIN */
+#adminPage{display:none}
+input,select,textarea,button{
+  width:100%;padding:10px;
+  margin-top:8px;border-radius:8px;border:none
+}
+button{background:#2563eb;color:#fff}
+
+/* NAV */
+nav{
+  position:fixed;bottom:0;left:0;right:0;
+  display:flex;background:#020617;
+  border-top:1px solid #1e293b
+}
+nav div{flex:1;padding:12px;text-align:center;font-weight:700}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">Public<span>Service</span></div>
+</header>
+
+<div id="installBox"><span id="installText">📲 Install</span></div>
+<a id="whatsapp" href="https://wa.me/8343088730" target="_blank">💬</a>
+
+<!-- CUSTOMER -->
+<div id="customerPage">
+  <div class="categories" id="catBar"></div>
+  <div class="container">
+    <div class="grid" id="postList"></div>
+  </div>
+</div>
+
+<!-- ADMIN -->
+<div id="adminPage" class="container">
+  <h3>Admin Panel</h3>
+
+  <select id="aCat">
+    <option>Job</option>
+    <option>Room</option>
+    <option>Service</option>
+    <option>Electronics</option>
+  </select>
+
+  <input id="aTitle" placeholder="Title">
+  <input id="aPrice" placeholder="Price">
+  <input id="aLocation" placeholder="Location">
+
+  <input type="file" id="imgFile">
+  <button onclick="uploadImg()">Upload Image</button>
+  <input id="imgUrl" placeholder="Image URL">
+
+  <button onclick="publish()">Publish Post</button>
+
+  <hr>
+
+  <h4>Customer Enquiries</h4>
+  <div id="enquiries"></div>
+</div>
+
+<nav>
+  <div onclick="openHome()">🏠 Home</div>
+  <div onclick="openAdmin()">⚙️ Admin</div>
+</nav>
+
+<script>
+/* FIREBASE CONFIG */
+firebase.initializeApp({
+  apiKey:"YOUR_KEY",
+  authDomain:"YOUR_DOMAIN",
+  projectId:"YOUR_PROJECT",
+  storageBucket:"YOUR_BUCKET"
+});
+const db=firebase.firestore();
+const st=firebase.storage();
+
+/* CATEGORY */
+const cats=["Job","Room","Service","Electronics"];
+let current="Job",unsub;
+
+cats.forEach(c=>{
+ catBar.innerHTML+=`<div class="cat ${c==current?"active":""}"
+ onclick="selectCat('${c}',this)">${c}</div>`;
+});
+
+function selectCat(c,el){
+ current=c;
+ document.querySelectorAll(".cat").forEach(x=>x.classList.remove("active"));
+ el.classList.add("active");
+ loadPosts();
+}
+
+/* LOAD POSTS */
+function loadPosts(){
+ if(unsub)unsub();
+ unsub=db.collection("posts").where("category","==",current)
+ .onSnapshot(s=>{
+  postList.innerHTML="";
+  s.forEach(d=>{
+   let p=d.data();
+   postList.innerHTML+=`
+   <div class="card">
+    <img src="${p.image}">
+    <div class="info">
+     <div class="price">₹ ${p.price}</div>
+     <div>${p.title}</div>
+     <small>${p.location}</small>
+     <div class="btn" onclick="enquiry('${p.title}')">Send Enquiry</div>
+    </div>
+   </div>`;
+  });
+ });
+}
+loadPosts();
+
+/* ENQUIRY */
+function enquiry(title){
+ let name=prompt("Your Name");
+ let phone=prompt("Phone Number");
+ if(!name||!phone)return;
+ db.collection("enquiries").add({
+  title,name,phone,time:new Date()
+ });
+ alert("Enquiry Sent");
+}
+
+/* ADMIN ACCESS */
+function openHome(){
+ customerPage.style.display="block";
+ adminPage.style.display="none";
+}
+function openAdmin(){
+ let p=prompt("Admin Password");
+ if(p==="787648255"){
+  customerPage.style.display="none";
+  adminPage.style.display="block";
+  loadEnquiry();
+ }
+}
+
+/* ADMIN IMAGE */
+function uploadImg(){
+ let f=imgFile.files[0];
+ let r=st.ref("posts/"+Date.now()+f.name);
+ r.put(f).then(()=>r.getDownloadURL().then(u=>imgUrl.value=u));
+}
+
+/* ADMIN PUBLISH */
+function publish(){
+ db.collection("posts").add({
+  category:aCat.value,
+  title:aTitle.value,
+  price:aPrice.value,
+  location:aLocation.value,
+  image:imgUrl.value,
+  time:new Date()
+ });
+ alert("Published");
+}
+
+/* ADMIN VIEW ENQUIRY */
+function loadEnquiry(){
+ db.collection("enquiries").onSnapshot(s=>{
+  enquiries.innerHTML="";
+  s.forEach(d=>{
+   let e=d.data();
+   enquiries.innerHTML+=`
+   <div style="margin:6px 0">
+    <b>${e.title}</b><br>
+    ${e.name} - ${e.phone}
+   </div>`;
+  });
+ });
+}
+
+/* PWA */
+let dp;
+window.addEventListener("beforeinstallprompt",e=>{
+ e.preventDefault();dp=e;
+});
+installBox.onclick=async()=>{
+ if(!dp)return;
+ installText.innerText="Installing...";
+ await dp.prompt();dp=null;
+};
+window.addEventListener("appinstalled",()=>{
+ installText.innerText="Installed";
+});
+
+if("serviceWorker"in navigator){
+ navigator.serviceWorker.register("sw.js");
+}
+</script>
+
+</body>
+</html>
